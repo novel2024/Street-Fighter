@@ -1,0 +1,6 @@
+{
+  "name": "街头霸王 II · 经典街机版",
+  "description": "致敬 1991 经典街机格斗体验的 2D 格斗游戏，支持街机闯关、双人同屏对战、出招训练、经典搓招与一键必杀。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
