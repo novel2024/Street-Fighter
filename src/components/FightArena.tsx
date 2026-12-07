@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Eye, Pause, RotateCcw } from 'lucide-react';
+import { BookOpen, Eye, Flame, Pause, RotateCcw } from 'lucide-react';
 import { ARENA_HEIGHT, ARENA_WIDTH, FIGHTERS, STAGES } from '../game/data';
 import { emptyInput, StreetFighterEngine } from '../game/engine';
 import { arcadeSound } from '../game/sound';
@@ -11,6 +11,7 @@ import {
   InputState,
   MatchResult,
   StageId,
+  VisualTheme,
 } from '../game/types';
 import { FighterPortrait } from './FighterPortrait';
 import { MoveListModal } from './MoveListModal';
@@ -21,6 +22,8 @@ interface FightArenaProps {
   stageId: StageId;
   mode: GameMode;
   difficulty: Difficulty;
+  visualTheme: VisualTheme;
+  onToggleVisualTheme: () => void;
   crtEnabled: boolean;
   carryScore?: number;
   arcadeStageIndex?: number;
@@ -62,6 +65,8 @@ export const FightArena: React.FC<FightArenaProps> = ({
   stageId,
   mode,
   difficulty,
+  visualTheme,
+  onToggleVisualTheme,
   crtEnabled,
   carryScore = 0,
   arcadeStageIndex,
@@ -320,7 +325,8 @@ export const FightArena: React.FC<FightArenaProps> = ({
       mode,
       difficulty,
       onMatchEnd,
-      carryScore
+      carryScore,
+      visualTheme
     );
     engine.showHitboxes = showHitboxes;
     engineRef.current = engine;
@@ -329,7 +335,8 @@ export const FightArena: React.FC<FightArenaProps> = ({
     p1LatchRef.current = emptyInput();
     p2LatchRef.current = emptyInput();
 
-    arcadeSound.startStageBgm(stageId);
+    arcadeSound.setShadowMode(visualTheme === 'shadow_puppet');
+    arcadeSound.startStageBgm(visualTheme === 'shadow_puppet' ? 'shadow_opera' : stageId);
 
     const mergeWithLatch = (live: InputState, latch: InputState): InputState => ({
       left: live.left,
@@ -398,6 +405,20 @@ export const FightArena: React.FC<FightArenaProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p1Id, p2Id, stageId, mode, difficulty, carryScore, restartToken]);
 
+  // Live mid-match visual & audio sync when toggling Shadow Puppetry Mode (no match reset!)
+  const visualThemeMountedRef = useRef(false);
+  useEffect(() => {
+    if (engineRef.current) {
+      engineRef.current.visualTheme = visualTheme;
+    }
+    arcadeSound.setShadowMode(visualTheme === 'shadow_puppet');
+    if (visualThemeMountedRef.current) {
+      arcadeSound.startStageBgm(visualTheme === 'shadow_puppet' ? 'shadow_opera' : stageId);
+    } else {
+      visualThemeMountedRef.current = true;
+    }
+  }, [visualTheme, stageId]);
+
   // Helper for on-screen arcade buttons (mouse/touch support)
   const bindTouchKey = (field: keyof InputState) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -423,10 +444,18 @@ export const FightArena: React.FC<FightArenaProps> = ({
   const p2Pct = Math.max(0, Math.min(100, (hud.p2Hp / hud.p2MaxHp) * 100));
   const p2TrailPct = Math.max(0, Math.min(100, (hud.p2DisplayHp / hud.p2MaxHp) * 100));
 
+  const isShadow = visualTheme === 'shadow_puppet';
+
   return (
     <div className="w-full max-w-[1140px] mx-auto flex flex-col gap-3">
-      {/* Main 16:9 Beveled Arcade Cabinet Viewport */}
-      <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black border-2 border-amber-500/35 ring-1 ring-white/10 shadow-[0_28px_72px_rgba(0,0,0,0.92)] select-none">
+      {/* Main 16:9 Beveled Arcade Cabinet / Shadow Puppet Theater Viewport */}
+      <div
+        className={`relative w-full aspect-video rounded-xl overflow-hidden bg-black border-2 select-none transition-colors ${
+          isShadow
+            ? 'border-amber-700/75 ring-1 ring-amber-400/25 shadow-[0_28px_72px_rgba(48,16,6,0.9)]'
+            : 'border-amber-500/35 ring-1 ring-white/10 shadow-[0_28px_72px_rgba(0,0,0,0.92)]'
+        }`}
+      >
         <canvas
           ref={canvasRef}
           width={ARENA_WIDTH}
@@ -437,8 +466,14 @@ export const FightArena: React.FC<FightArenaProps> = ({
         {/* Optional CRT Scanlines Overlay */}
         {crtEnabled && <div className="pointer-events-none absolute inset-0 crt-scanlines opacity-50" />}
 
-        {/* Iconic CPS-2 Top HUD Overlay */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 px-3 sm:px-5 pt-2.5 sm:pt-3.5 pb-6 bg-gradient-to-b from-black/80 via-black/35 to-transparent">
+        {/* Iconic CPS-2 / Shadow-Theater Top HUD Overlay */}
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-0 px-4 sm:px-6 pt-3 sm:pt-4 pb-6 ${
+            isShadow
+              ? 'bg-gradient-to-b from-[#1A0B05]/85 via-[#281107]/40 to-transparent'
+              : 'bg-gradient-to-b from-black/80 via-black/35 to-transparent'
+          }`}
+        >
           {/* Score & Stage Strip */}
           <div className="flex items-center justify-between text-[11px] sm:text-xs font-mono-num text-slate-100 mb-1.5">
             <div className="flex items-center gap-2.5">
@@ -447,6 +482,7 @@ export const FightArena: React.FC<FightArenaProps> = ({
               {hud.p1Dizzy && <span className="text-amber-300 font-bold animate-arcade-blink">眩晕!</span>}
             </div>
             <div className="text-amber-100/90 font-sans text-[11px] tracking-wide hidden sm:block drop-shadow">
+              {isShadow ? '非遗皮影戏台 · ' : ''}
               {stageConfig.name} · {stageConfig.location}
               {mode === 'ARCADE' && arcadeStageIndex !== undefined && arcadeTotalStages !== undefined && (
                 <span className="ml-2 text-amber-400 font-mono-num font-bold">
@@ -703,7 +739,13 @@ export const FightArena: React.FC<FightArenaProps> = ({
       </div>
 
       {/* Arena Action & Controls Bar (Clean single-row strip + interactive quick buttons) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[#111520] border border-slate-800/90">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl border transition-colors ${
+          isShadow
+            ? 'bg-[#1A0E09] border-amber-800/60'
+            : 'bg-[#111520] border-slate-800/90'
+        }`}
+      >
         {/* Compact Key Guide */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
           <span>
@@ -733,6 +775,23 @@ export const FightArena: React.FC<FightArenaProps> = ({
 
         {/* Functional Utility Controls */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              arcadeSound.unlock();
+              arcadeSound.menuMove();
+              onToggleVisualTheme();
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap border ${
+              isShadow
+                ? 'bg-red-800/80 hover:bg-red-700 text-amber-100 border-amber-400/70 shadow-[0_0_14px_rgba(217,119,6,0.3)]'
+                : 'bg-slate-800 hover:bg-slate-700 text-amber-200 border-amber-500/35'
+            }`}
+            title="实时切换皮影戏模式与经典街机画面"
+          >
+            <Flame className="w-3.5 h-3.5 text-amber-300" />
+            {isShadow ? '皮影戏 · 开' : '皮影戏'}
+          </button>
           {mode === 'TRAINING' && (
             <button
               type="button"

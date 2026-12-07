@@ -5,7 +5,7 @@
 
 import { StageId } from './types';
 
-export type BgmTrackId = StageId | 'select';
+export type BgmTrackId = StageId | 'select' | 'shadow_opera';
 export type HitSfxVariant = 'normal' | 'fire' | 'electric' | 'claw' | 'slash';
 
 interface TrackDefinition {
@@ -16,8 +16,8 @@ interface TrackDefinition {
   arp: (number | null)[]; // 64 steps, semitone offsets from rootMidi + 12
   bass: (number | null)[]; // 64 steps, semitone offsets from rootMidi
   chords: number[][]; // 8 half-bar chords (semitone offsets from rootMidi + 12)
-  drumStyle: 'rock' | 'funk' | 'oriental' | 'boss';
-  leadTimbre: 'brass' | 'guitar' | 'koto' | 'organ';
+  drumStyle: 'rock' | 'funk' | 'oriental' | 'boss' | 'shadow_opera';
+  leadTimbre: 'brass' | 'guitar' | 'koto' | 'organ' | 'erhu';
 }
 
 function midiToFreq(midi: number): number {
@@ -218,6 +218,47 @@ const STAGE_TRACKS: Record<BgmTrackId, TrackDefinition> = {
       [7, 11, 14, 17],
     ],
   },
+
+  // 6. CHINESE SHADOW PUPPETRY OPERA (皮影戏武场) — D-Pentatonic Banhu/Erhu + Pipa + Luogu Percussion!
+  shadow_opera: {
+    tempo: 152,
+    rootMidi: 38, // D2 -> heroic Yu/Shang Chinese pentatonic (0, 2, 5, 7, 9, 12, 14, 17, 19)
+    leadTimbre: 'erhu',
+    drumStyle: 'shadow_opera',
+    // Urgent Qinqiang / Beijing Opera martial melody with expressive leaps & cadences!
+    lead: pat([
+      12, _, 14, 17, 19, _, 17, 14, 12, _, 9, _, 7, _, _, _,
+      9, _, 12, _, 14, _, 17, 14, 12, _, 9, 7, 5, _, _, _,
+      19, _, 19, 21, 19, _, 17, 14, 17, _, 14, 12, 9, _, 12, _,
+      14, _, 17, _, 19, _, 21, 19, 17, _, 14, _, 12, _, _, _,
+    ]),
+    leadHold: [],
+    // Sparkling Pipa / Sanxian rapid pentatonic counter-plucks
+    arp: pat([
+      0, 7, 12, 14, 17, 14, 12, 7, 5, 9, 12, 17, 14, 12, 9, 5,
+      2, 7, 9, 14, 17, 14, 9, 7, 0, 5, 7, 12, 14, 12, 7, 5,
+      7, 12, 14, 19, 21, 19, 14, 12, 5, 9, 14, 17, 19, 17, 14, 9,
+      2, 7, 12, 14, 5, 9, 14, 17, 7, 12, 14, 19, 14, 12, 7, 5,
+    ]),
+    // Low bowed Gehu & resonant Dagu harmonic pedal
+    bass: pat([
+      0, _, 7, _, 0, _, 12, 7, 5, _, 12, _, 5, _, 9, 7,
+      2, _, 9, _, 2, _, 14, 9, 0, _, 7, _, 0, 2, 5, 7,
+      7, _, 14, _, 7, _, 12, 9, 5, _, 12, _, 5, _, 7, 9,
+      2, _, 9, 7, 5, _, 12, 9, 7, _, 14, _, 12, 9, 7, 5,
+    ]),
+    // Open fifth & quartal Chinese guzheng/sheng drones (no Western triads!)
+    chords: [
+      [0, 7, 12],
+      [5, 12, 17],
+      [2, 7, 14],
+      [0, 7, 12],
+      [7, 12, 19],
+      [5, 12, 14],
+      [2, 9, 14],
+      [7, 14, 19],
+    ],
+  },
 };
 
 class ArcadeSoundEngine {
@@ -240,6 +281,7 @@ class ArcadeSoundEngine {
   private bgmStep = 0;
   private activeTrackId: BgmTrackId = 'suzaku';
   private panicMode = false;
+  private shadowMode = false;
   private bgmPlaying = false;
   private bgmDuckTimeout: number | null = null;
 
@@ -435,6 +477,70 @@ class ArcadeSoundEngine {
   // Classic SF2 Low-HP / Low-Timer Music Speedup (1.20x tempo!)
   public setPanicMode(active: boolean): void {
     this.panicMode = active;
+  }
+
+  public setShadowMode(active: boolean): void {
+    this.shadowMode = active;
+  }
+
+  // Traditional Chinese Opera Gong (大锣/小锣) with signature metallic pitch-bend shimmer!
+  private playOperaGong(
+    time: number,
+    baseFreq = 260,
+    bendRatio = 0.88,
+    duration = 0.72,
+    volume = 0.2,
+    dest?: AudioNode
+  ): void {
+    const out = dest ?? this.sfxBus;
+    if (!this.ctx || !out) return;
+    this.playFmTone({
+      time,
+      freqStart: baseFreq,
+      freqEnd: baseFreq * bendRatio,
+      duration,
+      carrierType: 'triangle',
+      modRatio: 2.76,
+      modIndexStart: baseFreq * 2.4,
+      modIndexEnd: baseFreq * 0.35,
+      filterFreq: 4200,
+      volume,
+      attack: 0.004,
+      reverb: 0.55,
+      dest: out,
+    });
+    this.playFilteredNoise({
+      time,
+      duration: duration * 0.45,
+      volume: volume * 0.55,
+      filterType: 'bandpass',
+      freqStart: baseFreq * 5.2,
+      freqEnd: baseFreq * 2.6,
+      q: 2.4,
+      reverb: 0.5,
+      dest: out,
+    });
+  }
+
+  // Crisp Bangu / Bangzi (板鼓/梆子) hardwood shadow-theater clapper!
+  private playWoodClapper(time: number, pitch = 1580, volume = 0.16, dest?: AudioNode): void {
+    const out = dest ?? this.sfxBus;
+    if (!this.ctx || !out) return;
+    this.playFmTone({
+      time,
+      freqStart: pitch,
+      freqEnd: pitch * 0.82,
+      duration: 0.048,
+      carrierType: 'triangle',
+      modRatio: 2.41,
+      modIndexStart: 520,
+      modIndexEnd: 20,
+      filterFreq: 5200,
+      volume,
+      attack: 0.001,
+      reverb: 0.24,
+      dest: out,
+    });
   }
 
   // Optional Arcade Announcer Voice (English arcade cadence via Web Speech API; silent-safe fallback)
@@ -800,6 +906,14 @@ class ArcadeSoundEngine {
       });
     }
 
+    // Shadow Puppetry Mode: authentic Bangu wood clapper + Xiao Luo gong accent on strikes!
+    if (this.shadowMode) {
+      this.playWoodClapper(t, heavy ? 1320 : 1720, heavy ? 0.22 : 0.14, this.sfxBus);
+      if (heavy) {
+        this.playOperaGong(t + 0.01, 440, 1.12, 0.28, 0.14, this.sfxBus);
+      }
+    }
+
     // Special Element Overlays (Fire / Electric / Claw / Sonic Slash)
     if (variant === 'fire') {
       this.playFilteredNoise({
@@ -895,6 +1009,9 @@ class ArcadeSoundEngine {
       reverb: 0.16,
       dest: this.sfxBus,
     });
+    if (this.shadowMode) {
+      this.playWoodClapper(t, 2050, 0.18, this.sfxBus);
+    }
   }
 
   public grab(): void {
@@ -1012,6 +1129,9 @@ class ArcadeSoundEngine {
       reverb: 0.3,
       dest: this.sfxBus,
     });
+    if (this.shadowMode) {
+      this.playOperaGong(t, 210, 0.84, 0.65, 0.24, this.sfxBus);
+    }
   }
 
   public fireball(): void {
@@ -1181,35 +1301,43 @@ class ArcadeSoundEngine {
     const ctx = this.ensureContext();
     if (ctx && this.sfxBus) {
       const t = ctx.currentTime;
-      // Dramatic FM brass herald stab
-      [293.66, 440, 587.33].forEach((freq) => {
-        this.playFmTone({
-          time: t,
-          freqStart: freq,
-          duration: 0.22,
-          carrierType: 'sawtooth',
-          modRatio: 2,
-          modIndexStart: 220,
-          filterFreq: 2400,
-          volume: 0.1,
-          reverb: 0.4,
-          dest: this.sfxBus!,
+      if (this.shadowMode) {
+        // Traditional Shadow Theater Opening: rapid Bangu clapper roll + Xiao Luo gong!
+        [0, 0.07, 0.14, 0.21].forEach((offset, i) => {
+          this.playWoodClapper(t + offset, 1480 + i * 95, 0.17, this.sfxBus!);
         });
-      });
-      [349.23, 523.25, 698.46].forEach((freq) => {
-        this.playFmTone({
-          time: t + 0.18,
-          freqStart: freq,
-          duration: 0.3,
-          carrierType: 'sawtooth',
-          modRatio: 2,
-          modIndexStart: 260,
-          filterFreq: 2800,
-          volume: 0.11,
-          reverb: 0.45,
-          dest: this.sfxBus!,
+        this.playOperaGong(t + 0.26, 390, 1.14, 0.52, 0.2, this.sfxBus);
+      } else {
+        // Dramatic FM brass herald stab
+        [293.66, 440, 587.33].forEach((freq) => {
+          this.playFmTone({
+            time: t,
+            freqStart: freq,
+            duration: 0.22,
+            carrierType: 'sawtooth',
+            modRatio: 2,
+            modIndexStart: 220,
+            filterFreq: 2400,
+            volume: 0.1,
+            reverb: 0.4,
+            dest: this.sfxBus!,
+          });
         });
-      });
+        [349.23, 523.25, 698.46].forEach((freq) => {
+          this.playFmTone({
+            time: t + 0.18,
+            freqStart: freq,
+            duration: 0.3,
+            carrierType: 'sawtooth',
+            modRatio: 2,
+            modIndexStart: 260,
+            filterFreq: 2800,
+            volume: 0.11,
+            reverb: 0.45,
+            dest: this.sfxBus!,
+          });
+        });
+      }
     }
     const label = roundNumber >= 3 ? 'Final Round!' : roundNumber === 2 ? 'Round Two!' : 'Round One!';
     this.speakAnnouncer(label, 0.76, 1.04, 0.82);
@@ -1220,30 +1348,47 @@ class ArcadeSoundEngine {
     const ctx = this.ensureContext();
     if (ctx && this.sfxBus && this.crunchBus) {
       const t = ctx.currentTime;
-      // Explosive gong/crash + soaring brass power-chord!
-      [440, 659.25, 880].forEach((freq) => {
-        this.playFmTone({
+      if (this.shadowMode) {
+        // Dramatic Da Luo (大锣) + Nao Bo Cymbal crash to launch the shadow-puppet bout!
+        this.playOperaGong(t, 225, 0.84, 0.82, 0.28, this.sfxBus);
+        this.playWoodClapper(t, 1650, 0.22, this.sfxBus);
+        this.playFilteredNoise({
           time: t,
-          freqStart: freq,
-          duration: 0.38,
-          carrierType: 'sawtooth',
-          modRatio: 2,
-          modIndexStart: 320,
-          filterFreq: 3400,
-          volume: 0.13,
-          reverb: 0.5,
-          dest: this.sfxBus!,
+          duration: 0.42,
+          volume: 0.26,
+          filterType: 'bandpass',
+          freqStart: 4200,
+          freqEnd: 2400,
+          q: 1.2,
+          reverb: 0.55,
+          dest: this.sfxBus,
         });
-      });
-      this.playFilteredNoise({
-        time: t,
-        duration: 0.34,
-        volume: 0.22,
-        filterType: 'highpass',
-        freqStart: 3200,
-        reverb: 0.5,
-        dest: this.sfxBus,
-      });
+      } else {
+        // Explosive gong/crash + soaring brass power-chord!
+        [440, 659.25, 880].forEach((freq) => {
+          this.playFmTone({
+            time: t,
+            freqStart: freq,
+            duration: 0.38,
+            carrierType: 'sawtooth',
+            modRatio: 2,
+            modIndexStart: 320,
+            filterFreq: 3400,
+            volume: 0.13,
+            reverb: 0.5,
+            dest: this.sfxBus!,
+          });
+        });
+        this.playFilteredNoise({
+          time: t,
+          duration: 0.34,
+          volume: 0.22,
+          filterType: 'highpass',
+          freqStart: 3200,
+          reverb: 0.5,
+          dest: this.sfxBus,
+        });
+      }
       this.playFmTone({
         time: t,
         freqStart: 130,
@@ -1295,6 +1440,9 @@ class ArcadeSoundEngine {
           reverb: 0.6,
           dest: this.crunchBus,
         });
+      }
+      if (this.shadowMode) {
+        this.playOperaGong(t, 185, 0.78, 1.25, 0.3, this.sfxBus);
       }
     }
     this.speakAnnouncer('K.O.!', 0.68, 0.96, 0.92);
@@ -1547,22 +1695,24 @@ class ArcadeSoundEngine {
       const freq = midiToFreq(track.rootMidi + 24 + leadSemi);
       const isKoto = track.leadTimbre === 'koto';
       const isGuitar = track.leadTimbre === 'guitar';
+      const isErhu = track.leadTimbre === 'erhu';
       this.playFmTone({
         time,
-        freqStart: freq,
-        duration: stepSec * holdSteps * (isKoto ? 0.95 : 1.05),
+        freqStart: isErhu ? freq * 0.965 : freq,
+        freqEnd: freq,
+        duration: stepSec * holdSteps * (isKoto ? 0.95 : isErhu ? 1.12 : 1.05),
         carrierType: isKoto ? 'triangle' : 'sawtooth',
-        modRatio: isKoto ? 3 : isGuitar ? 1.5 : 2,
-        modIndexStart: isKoto ? 420 : isGuitar ? 340 : 240,
-        modIndexEnd: isKoto ? 14 : 45,
-        filterFreq: isKoto ? 4200 : isGuitar ? 2800 : 3200,
-        filterQ: 1.8,
-        volume: isKoto ? 0.14 : 0.115,
-        attack: isKoto ? 0.003 : 0.012,
-        vibratoHz: holdSteps >= 3 ? 5.6 : 0,
-        vibratoCents: holdSteps >= 3 ? 16 : 0,
+        modRatio: isErhu ? 1 : isKoto ? 3 : isGuitar ? 1.5 : 2,
+        modIndexStart: isErhu ? 190 : isKoto ? 420 : isGuitar ? 340 : 240,
+        modIndexEnd: isErhu ? 65 : isKoto ? 14 : 45,
+        filterFreq: isErhu ? 2650 : isKoto ? 4200 : isGuitar ? 2800 : 3200,
+        filterQ: isErhu ? 4.2 : 1.8,
+        volume: isErhu ? 0.135 : isKoto ? 0.14 : 0.115,
+        attack: isErhu ? 0.022 : isKoto ? 0.003 : 0.012,
+        vibratoHz: isErhu ? 6.4 : holdSteps >= 3 ? 5.6 : 0,
+        vibratoCents: isErhu ? 24 : holdSteps >= 3 ? 16 : 0,
         pan: -0.18,
-        reverb: 0.36,
+        reverb: isErhu ? 0.44 : 0.36,
         dest: this.bgmBus,
       });
     }
@@ -1625,6 +1775,76 @@ class ArcadeSoundEngine {
     _stepSec: number
   ): void {
     if (!this.bgmBus) return;
+
+    // Dedicated Traditional Chinese Shadow-Puppet Opera Percussion Ensemble (武场锣鼓经!)
+    if (style === 'shadow_opera') {
+      // Bar 1 downbeat: Big Da Luo (大锣) + Nao Bo Cymbals!
+      if (bar === 0 && barStep === 0) {
+        this.playOperaGong(time, 230, 0.85, 0.68, 0.14, this.bgmBus);
+        this.playFilteredNoise({
+          time,
+          duration: 0.36,
+          volume: 0.14,
+          filterType: 'bandpass',
+          freqStart: 4400,
+          freqEnd: 2600,
+          q: 1.2,
+          reverb: 0.42,
+          pan: -0.22,
+          dest: this.bgmBus,
+        });
+      }
+
+      // Bar 4 dramatic rapid Bangzi/Bangu + Xiao Luo turnaround (紧打慢唱急急风!)
+      if (bar === 3 && barStep >= 12) {
+        this.playWoodClapper(time, 1480 + (barStep - 12) * 140, 0.16, this.bgmBus);
+        if (barStep === 14) {
+          this.playOperaGong(time, 420, 1.12, 0.24, 0.1, this.bgmBus);
+        }
+        return;
+      }
+
+      // Dagu (大鼓) deep war drum pulse
+      if (barStep === 0 || barStep === 6 || barStep === 8 || barStep === 12) {
+        this.playFmTone({
+          time,
+          freqStart: barStep === 0 ? 132 : 118,
+          freqEnd: 46,
+          duration: 0.18,
+          carrierType: 'sine',
+          modRatio: 1.5,
+          modIndexStart: 55,
+          volume: barStep === 0 ? 0.26 : 0.2,
+          attack: 0.003,
+          reverb: 0.26,
+          dest: this.bgmBus,
+        });
+      }
+
+      // Crisp Bangu (板鼓) hardwood clapper driving rhythm
+      if (barStep === 2 || barStep === 4 || barStep === 10 || barStep === 12 || barStep === 14) {
+        this.playWoodClapper(time, barStep % 4 === 0 ? 1560 : 1820, 0.125, this.bgmBus);
+      }
+
+      // Xiao Luo (小锣) bright rising shimmer on off-beats & Nao Bo (铙钹) splash on beat 3
+      if (barStep === 8) {
+        this.playFilteredNoise({
+          time,
+          duration: 0.16,
+          volume: 0.12,
+          filterType: 'bandpass',
+          freqStart: 4600,
+          freqEnd: 3100,
+          q: 1.5,
+          pan: 0.24,
+          reverb: 0.34,
+          dest: this.bgmBus,
+        });
+      } else if (barStep === 4 && bar % 2 === 1) {
+        this.playOperaGong(time, 460, 1.1, 0.22, 0.085, this.bgmBus);
+      }
+      return;
+    }
 
     // Bar 1 Crash Cymbal for big energetic section turnaround!
     if (bar === 0 && barStep === 0) {

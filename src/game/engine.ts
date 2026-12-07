@@ -13,6 +13,8 @@ import {
   renderGroundCraters,
   renderParticles,
   renderProjectile,
+  renderShadowPuppetBackdrop,
+  renderShadowTheaterFrame,
   renderStageAtmosphere,
   renderSuperCutIn,
 } from './fighterRenderer';
@@ -37,6 +39,7 @@ import {
   Projectile,
   RoundPhase,
   StageId,
+  VisualTheme,
 } from './types';
 
 const GRAVITY = 0.86;
@@ -133,6 +136,7 @@ export class StreetFighterEngine {
   public stageId: StageId;
   public mode: GameMode;
   public difficulty: Difficulty;
+  public visualTheme: VisualTheme = 'classic';
   public showHitboxes = false;
 
   public tick = 0;
@@ -172,11 +176,13 @@ export class StreetFighterEngine {
     mode: GameMode,
     difficulty: Difficulty,
     onMatchEnd: (result: MatchResult) => void,
-    carryScore = 0
+    carryScore = 0,
+    visualTheme: VisualTheme = 'classic'
   ) {
     this.stageId = stageId;
     this.mode = mode;
     this.difficulty = difficulty;
+    this.visualTheme = visualTheme;
     this.onMatchEnd = onMatchEnd;
 
     this.fighters = [
@@ -2381,6 +2387,7 @@ export class StreetFighterEngine {
 
   public render(ctx: CanvasRenderingContext2D): void {
     const stage = STAGES[this.stageId];
+    const isShadow = this.visualTheme === 'shadow_puppet';
 
     ctx.save();
     if (this.shakeFrames > 0) {
@@ -2389,33 +2396,34 @@ export class StreetFighterEngine {
       ctx.translate(sx, sy);
     }
 
-    // 1. Parallax Stage Backdrop
-    if (this.bgImage && this.bgLoaded) {
-      // Scale slightly wider than 960px so horizontal camera scroll shifts the classic stage smoothly!
-      const parallaxX = -(this.cameraX * 0.72);
-      ctx.drawImage(this.bgImage, parallaxX, 0, WORLD_WIDTH * 0.96, 540);
+    // 1. Stage Backdrop (Backlit Mulberry-Paper Shadow Screen vs Classic CPS-2 Stage)
+    if (isShadow) {
+      renderShadowPuppetBackdrop(ctx, this.stageId, this.cameraX, this.tick);
     } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, 540);
-      grad.addColorStop(0, '#1E1B4B');
-      grad.addColorStop(0.65, '#9A3412');
-      grad.addColorStop(0.75, '#1C1917');
-      grad.addColorStop(1, '#0F172A');
-      ctx.fillStyle = grad;
+      if (this.bgImage && this.bgLoaded) {
+        const parallaxX = -(this.cameraX * 0.72);
+        ctx.drawImage(this.bgImage, parallaxX, 0, WORLD_WIDTH * 0.96, 540);
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, 540);
+        grad.addColorStop(0, '#1E1B4B');
+        grad.addColorStop(0.65, '#9A3412');
+        grad.addColorStop(0.75, '#1C1917');
+        grad.addColorStop(1, '#0F172A');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, ARENA_WIDTH, 540);
+      }
+
+      ctx.fillStyle = stage.ambientTint;
       ctx.fillRect(0, 0, ARENA_WIDTH, 540);
+      renderStageAtmosphere(ctx, stage.atmosphereType, this.tick);
+
+      ctx.strokeStyle = stage.floorLineColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, GROUND_Y + 6);
+      ctx.lineTo(ARENA_WIDTH, GROUND_Y + 6);
+      ctx.stroke();
     }
-
-    // Subtle atmospheric stage tint + drifting environmental depth particles
-    ctx.fillStyle = stage.ambientTint;
-    ctx.fillRect(0, 0, ARENA_WIDTH, 540);
-    renderStageAtmosphere(ctx, stage.atmosphereType, this.tick);
-
-    // Subtle fighting floor horizon highlight
-    ctx.strokeStyle = stage.floorLineColor;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, GROUND_Y + 6);
-    ctx.lineTo(ARENA_WIDTH, GROUND_Y + 6);
-    ctx.stroke();
 
     // Persistent cracked earth craters from heavy throws & piledrivers!
     if (this.groundCraters.length > 0) {
@@ -2447,17 +2455,19 @@ export class StreetFighterEngine {
     if (activeGrappleVisual && activeGrappleVisual.frame <= activeGrappleVisual.slamFrame + 3) {
       const dimAlpha =
         activeGrappleVisual.frame <= activeGrappleVisual.clinchEndFrame
-          ? 0.28
+          ? 0.24
           : activeGrappleVisual.frame === activeGrappleVisual.slamFrame
-            ? 0.36
-            : 0.2;
-      ctx.fillStyle = `rgba(2, 6, 23, ${dimAlpha})`;
+            ? 0.32
+            : 0.16;
+      ctx.fillStyle = isShadow
+        ? `rgba(42, 14, 5, ${dimAlpha})`
+        : `rgba(2, 6, 23, ${dimAlpha})`;
       ctx.fillRect(0, 0, ARENA_WIDTH, 540);
     }
 
-    // Super Combo cinematic dark flash + CPS-2 Portrait Cut-In!
+    // Super Combo cinematic dark flash + Portrait Cut-In!
     if (this.superFreezeFrames > 0) {
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.76)';
+      ctx.fillStyle = isShadow ? 'rgba(34, 12, 5, 0.74)' : 'rgba(2, 6, 23, 0.76)';
       ctx.fillRect(0, 0, ARENA_WIDTH, 540);
 
       if (this.superFlashSlot !== null) {
@@ -2465,8 +2475,11 @@ export class StreetFighterEngine {
         const ux = user.x - this.cameraX;
         const uy = user.y - 96;
         ctx.save();
-        ctx.strokeStyle =
-          this.superFlashSlot === 0 ? 'rgba(56, 189, 248, 0.65)' : 'rgba(251, 191, 36, 0.65)';
+        ctx.strokeStyle = isShadow
+          ? 'rgba(232, 168, 56, 0.65)'
+          : this.superFlashSlot === 0
+            ? 'rgba(56, 189, 248, 0.65)'
+            : 'rgba(251, 191, 36, 0.65)';
         ctx.lineWidth = 3;
         for (let i = 0; i < 24; i++) {
           const ang = (i / 24) * Math.PI * 2 + this.tick * 0.08;
@@ -2481,47 +2494,52 @@ export class StreetFighterEngine {
           ctx,
           user,
           this.portraitImages[this.superFlashSlot],
-          this.superFreezeFrames
+          this.superFreezeFrames,
+          isShadow
         );
       }
     }
 
-    // 2. Render Fighters with stage-matched rim lighting (grabbed or attacking fighter on top!)
+    // 2. Render Fighters (grabbed or attacking fighter on top!)
     const f0OnTop =
       this.fighters[0].state === 'grabbed' ||
       (this.fighters[1].state !== 'grabbed' && this.fighters[0].state === 'attack');
     const first = f0OnTop ? this.fighters[1] : this.fighters[0];
     const second = first.slot === 0 ? this.fighters[1] : this.fighters[0];
-    renderFighter(ctx, first, this.cameraX, this.tick, stage.rimLightColor);
-    renderFighter(ctx, second, this.cameraX, this.tick, stage.rimLightColor);
+    renderFighter(ctx, first, this.cameraX, this.tick, stage.rimLightColor, isShadow);
+    renderFighter(ctx, second, this.cameraX, this.tick, stage.rimLightColor, isShadow);
 
-    // 2B. Dramatic Grapple VFX (clinch starburst, aerial throw speed ribbon, piledriver cyclone, slam shock flash!)
+    // 2B. Dramatic Grapple VFX
     if (activeGrappleVisual) {
-      renderGrappleEffects(ctx, activeGrappleVisual, this.cameraX, this.tick);
+      renderGrappleEffects(ctx, activeGrappleVisual, this.cameraX, this.tick, isShadow);
     }
 
     // 3. Render Projectiles
     for (const proj of this.projectiles) {
-      renderProjectile(ctx, proj, this.cameraX, this.tick);
+      renderProjectile(ctx, proj, this.cameraX, this.tick, isShadow);
     }
 
     // 4. Render Particles & Callouts
-    renderParticles(ctx, this.particles, this.cameraX);
-    renderFloatingCallouts(ctx, this.callouts, this.cameraX);
+    renderParticles(ctx, this.particles, this.cameraX, isShadow);
+    renderFloatingCallouts(ctx, this.callouts, this.cameraX, isShadow);
 
-    // 5. Subtle cinematic arena edge vignette for crisp fighter foreground pop
-    const vig = ctx.createRadialGradient(
-      ARENA_WIDTH / 2,
-      270,
-      280,
-      ARENA_WIDTH / 2,
-      270,
-      580
-    );
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(3, 6, 14, 0.42)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, ARENA_WIDTH, 540);
+    // 5. Outer Framing (Carved Rosewood Shadow Theater Frame vs Classic Arcade Vignette)
+    if (isShadow) {
+      renderShadowTheaterFrame(ctx, this.tick);
+    } else {
+      const vig = ctx.createRadialGradient(
+        ARENA_WIDTH / 2,
+        270,
+        280,
+        ARENA_WIDTH / 2,
+        270,
+        580
+      );
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(3, 6, 14, 0.42)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, ARENA_WIDTH, 540);
+    }
 
     // 6. Optional Training Mode Hitbox / Hurtbox Debug Viewer
     if (this.showHitboxes) {

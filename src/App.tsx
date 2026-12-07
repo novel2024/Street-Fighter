@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   ChevronRight,
+  Flame,
   Monitor,
   Music,
   Play,
@@ -36,6 +37,7 @@ import {
   GameScreen,
   MatchResult,
   StageId,
+  VisualTheme,
 } from './game/types';
 
 const MODE_OPTIONS: { id: GameMode; label: string; desc: string }[] = [
@@ -77,6 +79,7 @@ export default function App() {
   const [screen, setScreen] = useState<GameScreen>('TITLE');
   const [mode, setMode] = useState<GameMode>('ARCADE');
   const [difficulty, setDifficulty] = useState<Difficulty>('NORMAL');
+  const [visualTheme, setVisualTheme] = useState<VisualTheme>('classic');
 
   const [p1Id, setP1Id] = useState<FighterId>('ryu');
   const [p2Id, setP2Id] = useState<FighterId>('ken');
@@ -115,6 +118,14 @@ export default function App() {
     setBgmOn(next);
     arcadeSound.setBgmEnabled(next);
   };
+
+  const toggleVisualTheme = useCallback(() => {
+    setVisualTheme((prev) => {
+      const next: VisualTheme = prev === 'classic' ? 'shadow_puppet' : 'classic';
+      arcadeSound.setShadowMode(next === 'shadow_puppet');
+      return next;
+    });
+  }, []);
 
   const enterCharSelect = useCallback(() => {
     arcadeSound.unlock();
@@ -357,7 +368,65 @@ export default function App() {
               </div>
 
               {/* Sleek Arcade Cabinet Control Dock */}
-              <div className="p-6 sm:p-8 bg-gradient-to-b from-[#0E121D] to-[#0A0D15] border-t border-amber-500/20 space-y-6">
+              <div
+                className={`p-6 sm:p-8 border-t space-y-5 transition-colors ${
+                  visualTheme === 'shadow_puppet'
+                    ? 'bg-gradient-to-b from-[#1B0E08] to-[#110804] border-amber-600/35'
+                    : 'bg-gradient-to-b from-[#0E121D] to-[#0A0D15] border-amber-500/20'
+                }`}
+              >
+                {/* Visual Presentation Style Row: Classic Arcade vs Chinese Shadow Puppetry */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800/80">
+                  <div>
+                    <div className="text-xs font-medium tracking-wider text-slate-400">舞台画风与演出模式</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      随时可在开战前或对局中一键切换，全 12 名角色与 4 种玩法通用
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:min-w-[360px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        arcadeSound.unlock();
+                        arcadeSound.menuMove();
+                        arcadeSound.setShadowMode(false);
+                        setVisualTheme('classic');
+                      }}
+                      className={`px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        visualTheme === 'classic'
+                          ? 'bg-amber-500/18 border-amber-400 text-white shadow-[0_0_20px_rgba(251,191,36,0.16)]'
+                          : 'bg-slate-900/65 border-slate-800 text-slate-300 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="text-xs font-bold flex items-center gap-1.5">
+                        <Monitor className="w-3.5 h-3.5 text-amber-400" />
+                        <span>经典街机画风</span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">16-Bit 像素 · FM 摇滚</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        arcadeSound.unlock();
+                        arcadeSound.menuMove();
+                        arcadeSound.setShadowMode(true);
+                        setVisualTheme('shadow_puppet');
+                      }}
+                      className={`px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        visualTheme === 'shadow_puppet'
+                          ? 'bg-gradient-to-b from-red-900/65 to-amber-950/55 border-amber-400 text-amber-100 shadow-[0_0_24px_rgba(220,38,38,0.28)]'
+                          : 'bg-slate-900/65 border-slate-800 text-slate-300 hover:border-amber-500/50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold flex items-center gap-1.5">
+                        <Flame className="w-3.5 h-3.5 text-red-400" />
+                        <span>皮影戏模式</span>
+                      </div>
+                      <div className="text-[11px] text-amber-200/75 mt-0.5">宣纸雕影 · 锣鼓二胡</div>
+                    </button>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-6 items-end">
                   {/* Game Mode Selector */}
                   <div>
@@ -422,10 +491,18 @@ export default function App() {
                     <button
                       type="button"
                       onClick={enterCharSelect}
-                      className="inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl font-display font-black text-base tracking-widest bg-gradient-to-b from-yellow-300 via-amber-400 to-orange-500 hover:from-yellow-200 hover:to-amber-400 text-slate-950 shadow-[0_8px_28px_rgba(245,158,11,0.38)] transition-all hover:-translate-y-0.5 cursor-pointer whitespace-nowrap"
+                      className={`inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl font-display font-black text-base tracking-widest transition-all hover:-translate-y-0.5 cursor-pointer whitespace-nowrap ${
+                        visualTheme === 'shadow_puppet'
+                          ? 'bg-gradient-to-b from-red-600 via-red-700 to-amber-800 hover:from-red-500 hover:to-amber-700 text-amber-100 border border-amber-300/60 shadow-[0_8px_28px_rgba(185,28,28,0.45)]'
+                          : 'bg-gradient-to-b from-yellow-300 via-amber-400 to-orange-500 hover:from-yellow-200 hover:to-amber-400 text-slate-950 shadow-[0_8px_28px_rgba(245,158,11,0.38)]'
+                      }`}
                     >
-                      <Play className="w-5 h-5 fill-slate-950" />
-                      投币开始 · START
+                      <Play
+                        className={`w-5 h-5 ${
+                          visualTheme === 'shadow_puppet' ? 'fill-amber-100' : 'fill-slate-950'
+                        }`}
+                      />
+                      {visualTheme === 'shadow_puppet' ? '鸣锣开戏 · START' : '投币开始 · START'}
                     </button>
                   </div>
                 </div>
@@ -435,9 +512,9 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span>12 位全经典角色（八大主角 + 四大天王）</span>
                     <span aria-hidden="true">·</span>
-                    <span>16-bit 街机像素实机精灵</span>
+                    <span>经典街机 / 非遗皮影戏双画风</span>
                     <span aria-hidden="true">·</span>
-                    <span>超必杀立绘特写</span>
+                    <span>近身摔跤投技与超必杀特写</span>
                     <span aria-hidden="true">·</span>
                     <span>支持经典搓招与一键必杀</span>
                   </div>
@@ -883,7 +960,8 @@ export default function App() {
               {/* Top Stage Destination Pill-Free Header */}
               <div className="absolute top-4 inset-x-0 text-center z-10">
                 <span className="px-4 py-1.5 rounded-md bg-slate-950/80 border border-amber-400/35 font-display text-xs sm:text-sm font-bold tracking-widest text-amber-200">
-                  NEXT STAGE · {STAGES[stageId].enName} ({STAGES[stageId].name})
+                  {visualTheme === 'shadow_puppet' ? '皮影戏台 · ' : 'NEXT STAGE · '}
+                  {STAGES[stageId].enName} ({STAGES[stageId].name})
                 </span>
               </div>
 
@@ -902,6 +980,8 @@ export default function App() {
             stageId={stageId}
             mode={mode}
             difficulty={difficulty}
+            visualTheme={visualTheme}
+            onToggleVisualTheme={toggleVisualTheme}
             crtEnabled={crtOn}
             carryScore={carryScore}
             arcadeStageIndex={mode === 'ARCADE' ? arcadeIndex : undefined}

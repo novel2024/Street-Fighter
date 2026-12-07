@@ -4,6 +4,8 @@ export type GameMode = 'ARCADE' | 'VS_CPU' | 'VS_2P' | 'TRAINING';
 
 export type Difficulty = 'EASY' | 'NORMAL' | 'HARD';
 
+export type VisualTheme = 'classic' | 'shadow_puppet';
+
 export type FighterId =
   | 'ryu'
   | 'ken'

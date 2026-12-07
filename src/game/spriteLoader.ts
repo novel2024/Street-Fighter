@@ -7,6 +7,8 @@ export interface ProcessedSpritePose {
   canvas: HTMLCanvasElement;
   whiteCanvas: HTMLCanvasElement;
   ghostCanvas: HTMLCanvasElement;
+  shadowCanvas: HTMLCanvasElement;
+  shadowInkCanvas: HTMLCanvasElement;
   width: number;
   height: number;
   anchorRatioX: number; // horizontal pivot anchored near torso/supporting foot
@@ -32,6 +34,163 @@ function createSilhouetteCanvas(source: HTMLCanvasElement, color: string): HTMLC
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, c.width, c.height);
   return c;
+}
+
+/**
+ * Converts a fighter sprite pose into an authentic backlit Chinese carved donkey-hide shadow puppet:
+ * - Crisp lacquer-black outer silhouette border (2px)
+ * - Internal carved stencil contour lines detected from luminance gradients
+ * - Translucent mineral pigment dyes (cinnabar red, ochre gold, mineral jade, indigo, warm parchment)
+ *   so the warm oil-lamp mulberry screen shines organically through the leather cutout!
+ */
+function createShadowPuppetCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
+  const w = source.width;
+  const h = source.height;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const octx = out.getContext('2d', { willReadFrequently: true });
+  if (!octx || w <= 0 || h <= 0) return out;
+
+  octx.drawImage(source, 0, 0);
+  const img = octx.getImageData(0, 0, w, h);
+  const src = new Uint8ClampedArray(img.data);
+  const dst = img.data;
+
+  const total = w * h;
+  const lum = new Float32Array(total);
+  const opaque = new Uint8Array(total);
+
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    if (src[o + 3] > 42) {
+      opaque[i] = 1;
+      lum[i] = src[o] * 0.299 + src[o + 1] * 0.587 + src[o + 2] * 0.114;
+    }
+  }
+
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const idx = row + x;
+      if (!opaque[idx]) continue;
+
+      const o = idx * 4;
+      const r = src[o];
+      const g = src[o + 1];
+      const b = src[o + 2];
+      const a = src[o + 3];
+      const l = lum[idx];
+
+      // 1. Detect outer silhouette rim (within 2px of transparent space) -> thick carved black border
+      let isOuterEdge = x <= 1 || x >= w - 2 || y <= 1 || y >= h - 2;
+      if (!isOuterEdge) {
+        isOuterEdge =
+          !opaque[idx - 1] ||
+          !opaque[idx + 1] ||
+          !opaque[idx - w] ||
+          !opaque[idx + w] ||
+          !opaque[idx - 2] ||
+          !opaque[idx + 2] ||
+          !opaque[idx - w * 2] ||
+          !opaque[idx + w * 2];
+      }
+
+      if (isOuterEdge) {
+        dst[o] = 22;
+        dst[o + 1] = 10;
+        dst[o + 2] = 6;
+        dst[o + 3] = Math.min(255, Math.round(a * 1.05));
+        continue;
+      }
+
+      // 2. Detect internal high-contrast edges -> carved black leather stencil lines
+      const gx = Math.abs(lum[idx + 1] - lum[idx - 1]);
+      const gy = Math.abs(lum[idx + w] - lum[idx - w]);
+      const grad = gx + gy;
+
+      if (grad > 68 || l < 42) {
+        // Deep lacquered donkey-hide ink linework
+        dst[o] = 26;
+        dst[o + 1] = 12;
+        dst[o + 2] = 7;
+        dst[o + 3] = Math.min(250, a);
+        continue;
+      }
+
+      // 3. Map original sprite hue & brightness into traditional backlit mineral shadow-puppet dyes
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
+
+      // Subtle hollowed filigree light-pinholes inside medium-dark costume bands
+      const filigree =
+        l >= 42 && l < 96 && (x + y) % 11 === 0 && (x - y + 990) % 11 === 0;
+      if (filigree) {
+        dst[o] = 242;
+        dst[o + 1] = 196;
+        dst[o + 2] = 112;
+        dst[o + 3] = 155;
+        continue;
+      }
+
+      let tr: number;
+      let tg: number;
+      let tb: number;
+      let alphaScale = 0.88;
+
+      if (sat < 0.22) {
+        // White/silver/gray gis & garments -> warm oiled translucent parchment amber!
+        const t = Math.min(1, l / 245);
+        tr = 112 + t * 134;
+        tg = 64 + t * 116;
+        tb = 28 + t * 54;
+        alphaScale = 0.82 + (1 - t) * 0.14;
+      } else if (r >= g && r >= b) {
+        if (g > b + 28 && l > 145) {
+          // Warm yellow / gold / bright skin -> glowing saffron-ochre leather!
+          tr = 232;
+          tg = 158;
+          tb = 52;
+          alphaScale = 0.84;
+        } else if (r > g + 36) {
+          // Red / crimson / orange -> vibrant backlit cinnabar vermilion!
+          tr = 204;
+          tg = 42;
+          tb = 26;
+          alphaScale = 0.87;
+        } else {
+          // Warm tan / skin tones -> translucent amber-caramel donkey hide
+          tr = 212;
+          tg = 126;
+          tb = 60;
+          alphaScale = 0.85;
+        }
+      } else if (g >= r && g >= b) {
+        // Green -> translucent mineral emerald/jade pigment
+        tr = 38;
+        tg = 132;
+        tb = 86;
+        alphaScale = 0.88;
+      } else {
+        // Blue / purple -> deep translucent indigo-cobalt leather dye
+        tr = 46;
+        tg = 78;
+        tb = 148;
+        alphaScale = 0.9;
+      }
+
+      // Modulate dye brightness gently by original shading so muscles & folds remain readable
+      const shade = 0.54 + (l / 255) * 0.62;
+      dst[o] = Math.min(255, Math.round(tr * shade));
+      dst[o + 1] = Math.min(255, Math.round(tg * shade));
+      dst[o + 2] = Math.min(255, Math.round(tb * shade));
+      dst[o + 3] = Math.round(a * alphaScale);
+    }
+  }
+
+  octx.putImageData(img, 0, 0);
+  return out;
 }
 
 function isStrongMagenta(r: number, g: number, b: number): boolean {
@@ -198,6 +357,8 @@ function cropPoseFromKeyedCanvas(
       canvas: work,
       whiteCanvas: work,
       ghostCanvas: work,
+      shadowCanvas: work,
+      shadowInkCanvas: work,
       width: qw,
       height: qh,
       anchorRatioX,
@@ -218,6 +379,8 @@ function cropPoseFromKeyedCanvas(
     canvas: cropped,
     whiteCanvas: createSilhouetteCanvas(cropped, '#FFFFFF'),
     ghostCanvas: createSilhouetteCanvas(cropped, ghostColor),
+    shadowCanvas: createShadowPuppetCanvas(cropped),
+    shadowInkCanvas: createSilhouetteCanvas(cropped, '#200E07'),
     width: cropW,
     height: cropH,
     anchorRatioX,
@@ -253,6 +416,8 @@ function extractQuadrantPose(
       canvas: work,
       whiteCanvas: work,
       ghostCanvas: work,
+      shadowCanvas: work,
+      shadowInkCanvas: work,
       width: qw,
       height: qh,
       anchorRatioX,
@@ -348,6 +513,8 @@ function extractRowFourPoses(
       canvas: work,
       whiteCanvas: work,
       ghostCanvas: work,
+      shadowCanvas: work,
+      shadowInkCanvas: work,
       width: sw,
       height: sh,
       anchorRatioX: 0.5,
@@ -491,6 +658,8 @@ function extractRowFourPoses(
           canvas: outCanvas,
           whiteCanvas: outCanvas,
           ghostCanvas: outCanvas,
+          shadowCanvas: outCanvas,
+          shadowInkCanvas: outCanvas,
           width: cropW,
           height: cropH,
           anchorRatioX: defaultAnchors[poseIdx],
@@ -534,6 +703,8 @@ function extractRowFourPoses(
         canvas: outCanvas,
         whiteCanvas: createSilhouetteCanvas(outCanvas, '#FFFFFF'),
         ghostCanvas: createSilhouetteCanvas(outCanvas, ghostColor),
+        shadowCanvas: createShadowPuppetCanvas(outCanvas),
+        shadowInkCanvas: createSilhouetteCanvas(outCanvas, '#200E07'),
         width: cropW,
         height: cropH,
         anchorRatioX,
